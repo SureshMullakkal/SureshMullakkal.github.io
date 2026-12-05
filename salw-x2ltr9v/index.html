@@ -555,7 +555,7 @@
     #bottomNav { width:calc(100% - 72px); }
   }
 
-  /* v1.35 / merged v1.69: FOOTER like the user's preview screenshot —
+  /* v1.35: FOOTER like the user's preview screenshot —
      floating white bar; unselected items are a monochrome line icon
      above the label; the selected item is a solid blue pill, wider,
      with white icon + label side by side. Icons are inline SVG line
@@ -762,6 +762,8 @@
       <div id="ndaBox" style="display:none">
         <label class="fl">NDA Hours <span style="font-weight:400;color:#78909c" id="ndaHint"></span></label>
         <input type="number" id="f_nda" min="0" step="0.25" placeholder="NDA hours (Direct Numbers)">
+        <label class="fl">NBS Hours</label>
+        <input type="number" id="f_nbs" min="0" step="0.25" placeholder="NBS hours (Direct Numbers)">
       </div>
       <label id="faRow" style="display:flex;align-items:center;gap:9px;font-size:13.5px;font-weight:700;color:#37474f;margin:13px 0 2px;cursor:pointer">
         <input type="checkbox" id="f_fullAtt" style="width:19px;height:19px;accent-color:#2e7d32;flex:none">
@@ -771,6 +773,7 @@
       <div id="frfSubBox"><label class="fl">FRF Sub (₹)</label><input type="number" id="f_frfSub" min="0" step="1"></div>
 <!-- v1.26 / merged v1.60: FRF Sub occurs every month but the amount varies - typed fresh each month here, never a fixed Profile row -->
       <div id="gpfBox" style="display:none"><label class="fl">GPF Subscription (₹) — OPS</label><input type="number" id="f_gpf" min="0" step="1"></div>
+      <div id="itaxBox"><label class="fl">Income Tax (TDS) (₹)</label><input type="number" id="f_itax" min="0" step="1"></div>
     </div>
 
     <div class="card">
@@ -865,6 +868,7 @@
       <label class="fl">Living in Quarters?</label>
       <select id="p_quarters"><option value="1">Yes — Licence Fee applies, no HRA</option><option value="0">No — HRA applies, no Licence Fee</option></select>
       <div id="hraBox"><label class="fl">HRA % of Basic (used when not in quarters)</label><input type="number" id="p_hra" min="0" step="0.5"></div>
+      <div><label class="fl">NSB Rate (₹/hr)</label><input type="number" id="p_nsbRate" min="0" step="0.01"><div style="font-size:11px;color:#78909c;margin-top:3px;line-height:1.45">Night Shift Bonus rate from your pay bill (default ₹46.40) — it differs from person to person.</div></div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px">
         <label for="p_wtype" style="font-size:12.5px;font-weight:600;color:#78909c">Worker Type</label>
         <select id="p_wtype" style="width:auto;flex:none;font-size:12.5px;padding:5px 8px;border-radius:8px">
@@ -985,7 +989,7 @@ function R(x){ return Math.round(x); }
          wkg, att, leave, hol, dtyl, otbl, slOtHrs, slTotalHrs, latePwHrs, otbHrs,
          pwPct, prodPwPct (DW only: production section PW % for the
          Maintenance Incentive Bonus), pwDiffEst (learned average PW Diff OT,
-         or null), ndaHrs, licence, gpf,
+         or null), ndaHrs, nbsHrs (Night Shift Bonus hours - PW only), nsbRate (Rs/hr, from Profile), itax (Income Tax TDS for the month), licence, gpf,
          pvt:[{name,amt}]} */
 function computeSalary(inp){
   var basic=+inp.basic||0, daPct=+inp.daPct||0, tpt=+inp.tpt||0;
@@ -1087,6 +1091,19 @@ function computeSalary(inp){
   var incentive = dwMode ? (wdiv>0 ? R(0.5 * ((+inp.prodPwPct||0)/100) * (18000*att/wdiv)) : 0) : 0;
   var pwDiff = (inp.pwDiffEst==null) ? 0 : R(+inp.pwDiffEst||0);
   var ndaAmt = R((basic+da)/200 * (10/60) * (+inp.ndaHrs||0));
+  /* v1.106 / v1.71 (user, 2026-12-05): Night Shift Bonus (NSB) is BACK -
+     his own Nov 2026 pay bill carries it after all (NBS Hrs 3.0 -> Rs 139;
+     Aug/Sep bills 2.5 hrs -> Rs 116). Piece Workers only. The rate is a
+     FROZEN IV CPC rate: Rs 46.40 per NBS hour, flat - NOT derived from the
+     current Basic/DA (at 7th CPC rates 3 hrs would come to ~Rs 395; the
+     bill pays Rs 139). v1.106 / v1.71: the RATE is person-specific (a
+     Basic Rs 49,000 bill pays Rs 66.50/hr), so it is a Profile setting
+     (inp.nsbRate, default Rs 46.40). Calendar mode derives nbsHrs in calDataFor (0.5 hr
+     per OT-earning day in a week tagged BOTH Night and OT); Direct Numbers
+     takes the optional f_nbs entry. Day Worker mode: no NSB - the Day
+     Worker bills show no NSB line. */
+  var NSB_RATE = (+inp.nsbRate>0) ? +inp.nsbRate : 46.40; /* v1.106 / v1.71: the rate is a PROFILE setting now - a second PW bill (Basic Rs 49,000, Nov 2026) pays NSB at Rs 66.50/hr, so Rs 46.40 is NOT universal; it stays the default (the app owner's own bill rate) */
+  var nsbAmt = dwMode ? 0 : R((+inp.nbsHrs||0) * NSB_RATE);
   var pensRate = inp.pension==='UPS' ? 0.185 : (inp.pension==='NPS' ? 0.14 : 0);
   var pensEarn = R(pensRate*(basic+da));
   var empSub = inp.pension==='OPS' ? 0 : R(0.10*(basic+da));
@@ -1105,24 +1122,30 @@ function computeSalary(inp){
   if (!dwMode) E.push(["Profit (PW)", profit]);
   if (dwMode) E.push(["Incentive Bonus", incentive]);
   if ((+inp.ndaHrs||0) > 0) E.push(["NDA", ndaAmt]);
+  if (nsbAmt > 0) E.push(["NSB", nsbAmt]); /* v1.106 / v1.71: NSB is an earning inside Gross/Net; it does NOT feed the T1 / T1(G) pension bases (pensEarn / empSub are Basic+DA only, above) */
   if (pensRate>0) E.push(["T1 (G) — "+inp.pension+" Govt Share", pensEarn]); /* v1.49 / merged v1.83: earnings label follows the pension type (UPS/NPS); OPS has no Govt Share line */
 
   var G = [];
   if (inp.quarters) G.push(["Licence Fee", R(+inp.licence||0)]);
-  var cghsLv=parseInt(inp.level,10); /* v1.80 / v1.46: the recovery is labelled CGHS (as printed on the HVF pay bill) and its amount is AUTO by Pay Level - L1-5 Rs 30, L6-9 Rs 60, L10+ Rs 120; missing/invalid level -> Rs 30. No manual override. */
-  G.push(["CGHS", cghsLv>=10?120:(cghsLv>=6?60:30)]);
-  if (inp.pension==='OPS') G.push(["GPF Subscription", R(+inp.gpf||0)]);
+  /* v1.106 / v1.71: the CGHS amount is Rs 30 FLAT at every Pay Level -
+     bills show Rs 30 at Basic Rs 32,300 AND at Basic Rs 49,000 (Level 6):
+     the line carries the group-insurance (CGEGIS) Group C rate, not a
+     pay-level slab. The label stays "CGHS" (the bill's name). */
+  G.push(["CGHS", 30]);
+  if (inp.pension==='OPS') G.push(["PF Sub", R(+inp.gpf||0)]); /* v1.106 / v1.71: labelled as the bill prints it (PF.SUB); it already sat under Govt Recoveries */
   else {
     G.push([inp.pension+" — Govt Share Recovery", pensEarn]); /* v1.49 / merged v1.83: recovery label follows the pension type (was hard-coded "NPS - ..." even for UPS profiles) */
     G.push(["T1 Sub (Employee 10%)", empSub]);
   }
+  var itaxAmt = R(+inp.itax||0); /* v1.106 / v1.71: Income Tax (TDS) - a Month Details entry; the bill also cuts IT CESS at 4% of the tax (Rs 13,000 -> Rs 520 on the OPS Nov 2026 bill). Both are Govt Recoveries. */
+  if (itaxAmt > 0){ G.push(["Income Tax", itaxAmt]); G.push(["IT Cess", R(0.04*itaxAmt)]); }
   var P = [];
   (inp.pvt||[]).forEach(function(r){ if (r.name && (+r.amt||0)!==0) P.push([r.name, R(+r.amt||0)]); });
 
   function sum(a){ return a.reduce(function(s,x){ return s+x[1]; },0); }
   var gross = sum(E), govt = sum(G), pvtT = sum(P);
   return { earnings:E, govtRec:G, pvtRec:P, gross:gross, govtTotal:govt, pvtTotal:pvtT,
-           net: gross-govt-pvtT, paidOT:paidOT, dblHrs:dblHrs, allowances:d, da:da, divisor:wdiv, slPwCut:slPwCut, latePwCut:latePwCut, hclPwCut:hclPwCut };
+           net: gross-govt-pvtT, paidOT:paidOT, dblHrs:dblHrs, allowances:d, da:da, divisor:wdiv, slPwCut:slPwCut, latePwCut:latePwCut, hclPwCut:hclPwCut, nbsHrs:(dwMode?0:(+inp.nbsHrs||0)), nsbAmt:nsbAmt };
 }
 </script>
 <script>
@@ -1144,7 +1167,7 @@ function load(k,def){ try{var v=localStorage.getItem(k); return v?JSON.parse(v):
 function save(k,v){ try{localStorage.setItem(k,JSON.stringify(v));}catch(e){} }
 function fmt(n){ return "₹"+Number(n).toLocaleString('en-IN'); }
 
-var profile = load('hvfsc_profile', null) || {name:'', basic:0, daPct:63, tpt:3600, incMonth:7, pension:'UPS', quarters:1, hraPct:30, workerType:'PW'};
+var profile = load('hvfsc_profile', null) || {name:'', basic:0, daPct:63, tpt:3600, incMonth:7, pension:'UPS', quarters:1, hraPct:30, nsbRate:46.40, workerType:'PW'};
 function isDW(){ return profile.workerType==='DW'; } /* v1.23: Day Worker switch. Piece Worker is the built-in default - 'PW' or unset both mean Piece Worker. */
 var pvtRows = load('hvfsc_pvt', null) || [{name:'LIC',amt:0},{name:'VT',amt:0}]; /* v1.26 / merged v1.60: no seeded "FRF Loan" row (the FRF loan card below is its only home - a filled row + an active loan would deduct twice) and no seeded "FRF Sub" row (it varies month to month - it belongs in the dedicated Month Details FRF Sub field) */
 /* v1.26 / merged v1.60: FRF dedupe on load/upgrade. A stored custom row named
@@ -1631,7 +1654,7 @@ var curTab = 'home', cmpKey = '';
 function monthState(){
   var k=mkey(viewY,viewM);
   if(!months[k]) months[k]={marks:{},weeks:{},mode:'cal',fullAtt:false,
-    fields:{pwPct:30,prodPwPct:'',dtyl:'',otbl:'',slOt:'',slTotal:'',nda:'',licence:1000,frfSub:'',gpf:''}, /* v1.26 / merged v1.60: frfSub is a per-month field. */
+    fields:{pwPct:30,prodPwPct:'',dtyl:'',otbl:'',slOt:'',slTotal:'',nda:'',nbs:'',licence:1000,frfSub:'',gpf:'',itax:''}, /* v1.26 / merged v1.60: frfSub is a per-month field. */
     dir:{wkg:'',att:'',leave:'',hpl:'',hcl:'',hol:'',otb:'',dbl:''}};
   applyFutureDefaults(months[k]);
   return months[k];
@@ -1684,7 +1707,7 @@ function hasDataFor(y,m){
   if(st.weeks){ for(kk in st.weeks){ var wk=st.weeks[kk]; if(wk&&(wk.ot||wk.night)) return true; } }
   var f=st.fields||{};
   function nz(v){ return v!==''&&v!=null&&(+v||0)!==0; }
-  if(nz(f.dtyl)||nz(f.otbl)||nz(f.slOt)||nz(f.slTotal)||nz(f.nda)||nz(f.gpf)||nz(f.frfSub)) return true;
+  if(nz(f.dtyl)||nz(f.otbl)||nz(f.slOt)||nz(f.slTotal)||nz(f.nda)||nz(f.nbs)||nz(f.gpf)||nz(f.frfSub)||nz(f.itax)) return true;
   if(f.pwPct!==''&&f.pwPct!=null&&(+f.pwPct||0)!==30) return true;
   if(f.licence!==''&&f.licence!=null&&(+f.licence||0)!==1000) return true;
   if(f.pvtM){ for(var pi=0;pi<f.pvtM.length;pi++){ if(f.pvtM[pi] && (+f.pvtM[pi].amt||0)!==0) return true; } } /* v1.22 / merged v1.54: a one-off recovery row is real month data */
@@ -1718,7 +1741,7 @@ function hasRealEntry(st){
   for(kk in (st.marks||{})){ if(st.marks[kk]) return true; }
   var f=st.fields||{};
   function nz(v){ return v!==''&&v!=null&&(+v||0)!==0; }
-  if(nz(f.dtyl)||nz(f.otbl)||nz(f.slOt)||nz(f.slTotal)||nz(f.nda)||nz(f.gpf)||nz(f.frfSub)) return true;
+  if(nz(f.dtyl)||nz(f.otbl)||nz(f.slOt)||nz(f.slTotal)||nz(f.nda)||nz(f.nbs)||nz(f.gpf)||nz(f.frfSub)||nz(f.itax)) return true;
   if(f.pwPct!==''&&f.pwPct!=null&&(+f.pwPct||0)!==30) return true;
   if(f.licence!==''&&f.licence!=null&&(+f.licence||0)!==1000) return true;
   if(f.pvtM){ for(var pi=0;pi<f.pvtM.length;pi++){ if(f.pvtM[pi] && (+f.pvtM[pi].amt||0)!==0) return true; } } /* v1.22 / merged v1.54: a one-off recovery row is real month data */
@@ -1878,7 +1901,7 @@ function pwDiffInfo(){
   return { avg: Math.round(s/vals.length), count: vals.length };
 }
 function showMsg(t){ var m=$('msg'); if(curTab!=='home') showTab('home'); m.textContent=t; m.style.display='block'; setTimeout(function(){ m.style.display='none'; }, 4200); }
-/* v1.104 / v1.69 (user-approved preview, 2026-12-01): calendar-local feedback.
+/* v1.106 / v1.71 (user-approved preview, 2026-12-01): calendar-local feedback.
    showMsg() switches to the Home tab, so messages triggered FROM the salary
    calendar surfaced off-screen and looked like nothing happened. calToast
    shows the same wording in a toast over the calendar, where the user is
@@ -1947,7 +1970,7 @@ function calDataFor(cy, cm, st){
   var leave=0, sl=0, hpl=0, hcl=0;
   for(k in st.marks){ if(k.indexOf(mkey(cy,cm))===0){ if(st.marks[k]==='L') leave++; else if(st.marks[k]==='S') sl++; else if(st.marks[k]==='H') hpl++; else if(st.marks[k]==='C') hcl++; } }
   var wkg=dim-sundays, att=wkg-leave-hpl-holCount-0.5*hcl; /* Half-Day CL: 0.5 attended (worked half); the leave half is paid via leavePaid - the day is FULL PAY in total. A C day does NOT break the week's OT, but earns no OT itself (see the otDays filter below); it stays in workDays for NDA. */
-  var otHrs=0, ndaHrs=0, ndaNights=0, weekInfo=[], w, c, slOtAuto=0; /* v1.26 / merged v1.60: ndaNights feeds the Month Details display row */
+  var otHrs=0, ndaHrs=0, ndaNights=0, nbsHrs=0, weekInfo=[], w, c, slOtAuto=0; /* v1.26 / merged v1.60: ndaNights feeds the Month Details display row */
   for(w=0;w<rows;w++){
     var wt=(st.weeks||{})[w]||{ot:false,night:false};
     var days=[];
@@ -1959,19 +1982,19 @@ function calDataFor(cy, cm, st){
        days breaks this week's OT too (see weekTagFor). */
     var wtg=weekTagFor(cy,cm,w,wt,firstDow,dim); wt=wtg.wt; if(wtg.twinBroken) broken=true;
     var workDays=days.filter(function(x){ var mm=st.marks[keyOf(cy,cm,x)]; return !HVF_HOLIDAYS[keyOf(cy,cm,x)] && mm!=='L' && mm!=='H'; });
-    var hrs=0, wsl=0, slN=0;
+    var hrs=0, wsl=0, slN=0, wnbs=0;
     var otRate = 0.5; /* v1.10: OT is always 30 min/day - the former 1 hr option was removed by the user; any legacy otRate:1 is normalised to 0.5 on load */
     /* v1.17: EVERY in-month OT day counts toward this month's OTP -
        including a Saturday that is the 1st of the month (the pre-v1.17
        "carry" exclusion paid that day nowhere). The week's BONUS is
        routed separately, in gather(), by the Saturday rule. */
-    if(wt.ot&&!hasHol){ var otDays=workDays.filter(function(x){ return st.marks[keyOf(cy,cm,x)]!=='C'; }); hrs=otDays.length*otRate; otHrs+=hrs; /* v1.100 / v1.65 (user correction, 2026-11-30): a Half-Day CL day earns NO OT - 4 hrs of leave against a 30-min OT day - so C days are excluded from the OT hours and, via hrs, from the week's bonus base (dblRaw). The C day also cuts the week's OT bonus entirely (broken -> dblRaw 0 below); the chip stays enabled and the other days' single OT counts normally. C days remain in workDays for NDA. */
+    if(wt.ot&&!hasHol){ var otDays=workDays.filter(function(x){ return st.marks[keyOf(cy,cm,x)]!=='C'; }); hrs=otDays.length*otRate; otHrs+=hrs; if(wt.night){ wnbs=otDays.length*0.5; nbsHrs+=wnbs; } /* v1.106 / v1.71: NSB - 0.5 hr per OT-earning day (the same otDays set: present Mon-Sat working days; Half-Day CL days excluded - they earn no OT; Short Leave days included - they earn OT) in a week tagged BOTH Night and OT */ /* v1.100 / v1.65 (user correction, 2026-11-30): a Half-Day CL day earns NO OT - 4 hrs of leave against a 30-min OT day - so C days are excluded from the OT hours and, via hrs, from the week's bonus base (dblRaw). The C day also cuts the week's OT bonus entirely (broken -> dblRaw 0 below); the chip stays enabled and the other days' single OT counts normally. C days remain in workDays for NDA. */
       /* v1.25 (user rule, final): a Short Leave day inside an OT-tagged week loses that day's OT - derived from the marks + week tags; the calendar is the ONLY entry. */
       for(var sld=0;sld<workDays.length;sld++){ if(st.marks[keyOf(cy,cm,workDays[sld])]==='S'){ slOtAuto+=otRate; wsl+=otRate; slN++; } } }
     var nda=0;
     if(wt.night){ var ndaDays=workDays.filter(function(x){ return new Date(cy,cm,x).getDay()!==6; }); nda=ndaDays.length*(wt.ot?7.5:7.0); ndaHrs+=nda; ndaNights+=ndaDays.length; } /* v1.26 / merged v1.60 (user rule correction): NO NDA for Saturday - Saturday is a half day ending at noon, so no night shift starts on it; NDA nights = work days Mon-Fri (excl. HVF holidays / Leave, as before), 7.5 hrs/night in an OT-tagged night week, 7.0 otherwise. OT is unaffected: Saturday daytime OT still counts. */
     var satDn=w*7+7-firstDow;
-    weekInfo.push({ot:!!wt.ot, otRate:otRate, night:!!wt.night, hasHol:hasHol, broken:broken, hrs:hrs, slOt:wsl, slDays:slN, dblRaw:(wt.ot&&!hasHol&&!broken)?Math.max(0,hrs-2*slN):0, nda:nda, satIn:(satDn>=1&&satDn<=dim)});
+    weekInfo.push({ot:!!wt.ot, otRate:otRate, night:!!wt.night, hasHol:hasHol, broken:broken, hrs:hrs, slOt:wsl, slDays:slN, dblRaw:(wt.ot&&!hasHol&&!broken)?Math.max(0,hrs-2*slN):0, nda:nda, nbs:wnbs, satIn:(satDn>=1&&satDn<=dim)});
   }
   var cf=(st.fields||{});
   var paidTotal=Math.max(0, otHrs - (+cf.otbl||0)/60 - slOtAuto); /* v1.25: derived Short Leave-in-OT (slOtAuto) replaces the stored manual slOt field */
@@ -1982,7 +2005,7 @@ function calDataFor(cy, cm, st){
   var ratioB = dblRawTot>0 ? dblPaidTot/dblRawTot : 0;
   weekInfo.forEach(function(wi){ wi.paidHrs=wi.hrs*ratio; wi.dblPaid=(wi.dblRaw||0)*ratioB; if(wi.satIn) dblOwnHrs+=wi.dblPaid; });
   return {dim:dim, rows:rows, firstDow:firstDow, wkg:wkg, holCount:holCount, leave:leave, sl:sl, hpl:hpl, hcl:hcl, att:att,
-          otHrs:otHrs, ndaHrs:ndaHrs, ndaNights:ndaNights, weekInfo:weekInfo, dblOwnHrs:dblOwnHrs, slOtAuto:slOtAuto};
+          otHrs:otHrs, ndaHrs:ndaHrs, ndaNights:ndaNights, nbsHrs:nbsHrs, weekInfo:weekInfo, dblOwnHrs:dblOwnHrs, slOtAuto:slOtAuto};
 }
 /* The stored state of an arbitrary month for calDataFor - WITHOUT creating
    or persisting anything (a look-back must not manufacture data). In the
@@ -2075,7 +2098,7 @@ function renderSummary(){
   var rows=[
     {ic:'💰', bg:'#e8f5e9', lab:'Time Wage + DA', v: sumBy(E,[function(x){return x==='Time Wage';}, function(x){return x.indexOf('DA (')===0;}])},
     {ic:'🕐', bg:'#e3f2fd', lab:'OT (OTP + DBL OT)', v: sumBy(E,[function(x){return x==='OTP'||x==='DBL OT';}])},
-    {ic:'🌙', bg:'#fce4ec', lab:'NDA (Night Duty)', v: sumBy(E,[function(x){return x==='NDA';}])},
+    {ic:'🌙', bg:'#fce4ec', lab:'NDA (Night Duty)', v: sumBy(E,[function(x){return x==='NDA'||x==='NSB';}]) /* v1.106 / v1.71: NSB rides in the night-duty row so the summary lines still sum to Home Gross */},
     {ic:'🏖️', bg:'#e0f2f1', lab: dwSum ? 'Leave Pay' : 'Leave + Holiday Pay', v: sumBy(E,[function(x){return x==='Leave Pay'||x==='Holiday Pay';}])},
     /* v1.49 / merged v1.83: 'Pension — Govt Share' summary row RESTORED on Home (user decision 2026-11-26 reversing v1.40) so the summary lines sum exactly to the full Home Gross */
     {ic:'🏦', bg:'#ede7f6', lab:'Pension — Govt Share', v: sumBy(E,[function(x){return x.indexOf('Govt Share')>=0;}])}
@@ -2165,6 +2188,7 @@ function renderCal(){
        still no OT chip here, per the standing UI rule. */
     html+='<span class="wtgrp"><button type="button" class="wtag night'+(wi.night?' on':'')+'" data-week="'+w+'" data-kind="night">Night '+(wi.night?'✓':'')+'</button>';
     if(wi.night) html+='<span class="wnote info">NDA '+wi.nda.toFixed(1)+' hrs</span>';
+    if(wi.night && (wi.nbs||0)>0) html+='<span class="wnote info">NSB '+wi.nbs.toFixed(1)+' hrs</span>'; /* v1.106 / v1.71 */
     html+='</span><span class="wtgrp wtright">'+otHtml+'</span>';
     html+='</div></div>';
   }
@@ -2196,7 +2220,7 @@ function renderCal(){
   var tags=$('calWeeks').querySelectorAll('.wtag');
   Array.prototype.forEach.call(tags,function(el){ el.addEventListener('click',function(){ onWeekTag(+el.getAttribute('data-week'), el.getAttribute('data-kind')); }); });
   $('autoSum').innerHTML = 'Working Days <b>'+cd.wkg+'</b> &nbsp;|&nbsp; Attended <b>'+cd.att+'</b> &nbsp;|&nbsp; Leave <b>'+cd.leave+'</b> &nbsp;|&nbsp; HPL <b>'+(cd.hpl||0)+'</b> &nbsp;|&nbsp; Half CL <b>'+(cd.hcl||0)+'</b> &nbsp;|&nbsp; Holidays <b>'+cd.holCount+'</b><br>'+
-    'Bonus Hours <b>'+cd.weekInfo.reduce(function(a,wi){return a+(wi.dblRaw||0);},0).toFixed(1)+'</b> &nbsp;|&nbsp; NDA Hours (auto) <b>'+cd.ndaHrs.toFixed(1)+'</b> &nbsp;|&nbsp; Short Leave <b>'+cd.sl+'/2</b>';
+    'Bonus Hours <b>'+cd.weekInfo.reduce(function(a,wi){return a+(wi.dblRaw||0);},0).toFixed(1)+'</b> &nbsp;|&nbsp; NDA Hours (auto) <b>'+cd.ndaHrs.toFixed(1)+'</b>'+(cd.nbsHrs>0?' &nbsp;|&nbsp; NSB Hours (auto) <b>'+cd.nbsHrs.toFixed(1)+'</b>':'')+' &nbsp;|&nbsp; Short Leave <b>'+cd.sl+'/2</b>';
   updateLive();
 }
 /* v1.100 / v1.65 (user order, 2026-11-30): day marking is PRESS & HOLD
@@ -2227,10 +2251,10 @@ function openMarkMenu(d, el){
 function applyDayMark(d, val){
   if(d==null) return;
   var k=keyOf(viewY,viewM,d), st=monthState();
-  if(val && st.marks[k]===val) val=''; /* v1.104 / v1.69: no separate Clear item - choosing the already-active mark again clears it (same as the main calendar day panel) */
+  if(val && st.marks[k]===val) val=''; /* v1.106 / v1.71: no separate Clear item - choosing the already-active mark again clears it (same as the main calendar day panel) */
   if(val==='S'){
     var slc=0; for(var kk in st.marks) if(st.marks[kk]==='S'&&kk!==k) slc++;
-    if(slc>=2){ /* v1.104 / v1.69 (user-approved preview 114, 2026-12-01): the limit message used to go through showMsg() - it closed the menu, jumped to the Home tab and showed there, off-screen from the calendar, so it looked like nothing happened (user's screen recording, 2026-11-30). Now the message shows in red INSIDE the still-open menu; the user can pick another mark or tap outside to close with no change. The mark is not applied. */
+    if(slc>=2){ /* v1.106 / v1.71 (user-approved preview 114, 2026-12-01): the limit message used to go through showMsg() - it closed the menu, jumped to the Home tab and showed there, off-screen from the calendar, so it looked like nothing happened (user's screen recording, 2026-11-30). Now the message shows in red INSIDE the still-open menu; the user can pick another mark or tap outside to close with no change. The mark is not applied. */
       var er=document.getElementById('mmErr'); if(er){ er.textContent='Short Leave limit reached (2/month)'; er.style.display='block'; } return; }
   }
   closeMarkMenu();
@@ -2239,7 +2263,7 @@ function applyDayMark(d, val){
   persist(); renderCal();
 }
 document.addEventListener('pointerdown',function(e){ var m=document.getElementById('markMenu'); if(m && m.style.display==='block' && !m.contains(e.target)) closeMarkMenu(); });
-/* v1.104 / v1.69 (user screen recording, 2026-11-30): menu selection must
+/* v1.106 / v1.71 (user screen recording, 2026-11-30): menu selection must
    NOT depend on the click event. A press-&-hold menu invites a
    hold -> slide -> release-on-the-item gesture; that press began on the
    day cell, so the browser sends the release click to the common ancestor
@@ -2314,7 +2338,7 @@ function onWeekTag(w,kind){
 function setWeekTag(y, m, w, kind, val){
   var k=mkey(y,m);
   if(!months[k]) months[k]={marks:{},weeks:{},mode:'cal',fullAtt:false,
-    fields:{pwPct:30,prodPwPct:'',dtyl:'',otbl:'',slOt:'',slTotal:'',nda:'',licence:1000,frfSub:'',gpf:''},
+    fields:{pwPct:30,prodPwPct:'',dtyl:'',otbl:'',slOt:'',slTotal:'',nda:'',nbs:'',licence:1000,frfSub:'',gpf:'',itax:''},
     dir:{wkg:'',att:'',leave:'',hpl:'',hcl:'',hol:'',otb:'',dbl:''}};
   var st=months[k];
   if(!st.weeks) st.weeks={};
@@ -2328,7 +2352,7 @@ function fillFields(){
   $('f_pwPct').value=f.pwPct;
   $('f_prodPwPct').value=(f.prodPwPct===''||f.prodPwPct==null)?((f.pwPct===''||f.pwPct==null)?30:f.pwPct):f.prodPwPct; /* v1.23: DW Production PW % displays its seed (the month's stored PW %, default 30) until the user sets it */
   $('f_dtyl').value=f.dtyl; $('f_otbl').value=f.otbl;
-  $('f_nda').value=f.nda; $('f_licence').value=f.licence; $('f_frfSub').value=f.frfSub; $('f_gpf').value=f.gpf; /* v1.26 / merged v1.60: f_frfSub fill */
+  $('f_nda').value=f.nda; $('f_nbs').value=(f.nbs==null?'':f.nbs); $('f_licence').value=f.licence; $('f_frfSub').value=f.frfSub; $('f_gpf').value=f.gpf; $('f_itax').value=(f.itax==null?'':f.itax); /* v1.26 / merged v1.60: f_frfSub fill */
   $('d_wkg').value=st.dir.wkg; $('d_att').value=st.dir.att; $('d_leave').value=st.dir.leave; $('d_hpl').value=(st.dir.hpl==null?'':st.dir.hpl); $('d_hcl').value=(st.dir.hcl==null?'':st.dir.hcl); $('d_hol').value=st.dir.hol; $('d_otb').value=st.dir.otb; $('d_dbl').value=(st.dir.dbl==null?'':st.dir.dbl);
   $('f_fullAtt').checked=!!st.fullAtt;
   $('licBox').style.display = profile.quarters ? 'block':'none';
@@ -2375,9 +2399,11 @@ function renderMode(){
 }
 
 /* ---------- gather + calculate (live) ---------- */
-/* Night Shift Bonus REMOVED entirely (user decision, 2026-11-30):
-   no bill the user has shown carries such a line, so no such earning
-   is computed, defaulted or displayed anywhere. NDA is unaffected. */
+/* v1.106 / v1.71 (user, 2026-12-05): Night Shift Bonus is computed again -
+   AUTO from the week tags (see calDataFor), after his own Nov 2026 bill
+   showed NBS Hrs 3.0 -> Rs 139 (the 2026-11-30 removal rested on bills
+   that happened to carry no night-shift OT). Direct Numbers also has an
+   optional manual NBS Hours entry (f_nbs), mirroring f_nda. */
 function gather(){
   var st=monthState(), f=st.fields, cd=calData();
   var pwi=pwDiffInfo();
@@ -2389,6 +2415,8 @@ function gather(){
   var daForCalc = daForMonth(viewY,viewM);
   var inp={ basic:basicForMonth(viewY,viewM).basic, daPct:daForCalc, tpt:tptForMonth(viewY,viewM), quarters:profile.quarters, /* v1.13: Basic and TPT resolved for the displayed month */
     hraPct:+profile.hraPct||0, pension:profile.pension, level:profile.level, /* v1.80 / v1.46: Pay Level feeds the CGHS slab in computeSalary */
+    nsbRate:(+profile.nsbRate>0)?+profile.nsbRate:46.40, /* v1.106 / v1.71: NSB rate from Profile (default Rs 46.40) */
+    itax:+f.itax||0, /* v1.106 / v1.71: this month's Income Tax (TDS) Month Details entry */
     dtyl:+f.dtyl||0, otbl:+f.otbl||0, slOtHrs:+f.slOt||0, slTotalHrs:+f.slTotal||0, /* v1.24: ALL Short Leave hours in the month (PW Profit reduction); slOtHrs above stays the OT-time subset for the OT cut */
     pwPct:(f.pwPct===''||f.pwPct==null)?30:(+f.pwPct||0),
     prodPwPct:(f.prodPwPct===''||f.prodPwPct==null)?((f.pwPct===''||f.pwPct==null)?30:(+f.pwPct||0)):(+f.prodPwPct||0), /* v1.23: DW Production PW % - the month's own value when set, else seeded from the month's stored PW % (default 30) */
@@ -2407,7 +2435,8 @@ function gather(){
        month's rates). */
     inp.dblHrs=cd.dblOwnHrs + carriedInBonusHrs(viewY, viewM);
     inp.ndaHrs=cd.ndaHrs; /* v1.26 / merged v1.60: NDA hours always derived from the Night week tags in Calendar mode - the manual entry is removed */
-  } else { inp.wkg=+st.dir.wkg||0; inp.att=+st.dir.att||0; inp.leave=+st.dir.leave||0; inp.hpl=+st.dir.hpl||0; inp.hcl=+st.dir.hcl||0; inp.hol=+st.dir.hol||0; inp.otbHrs=+st.dir.otb||0; inp.ndaHrs=+f.nda||0; if(st.dir.dbl!=='' && st.dir.dbl!=null) inp.dblHrs=+st.dir.dbl; }
+    inp.nbsHrs=cd.nbsHrs; /* v1.106 / v1.71: NSB hours likewise derived from the Night+OT week tags */
+  } else { inp.wkg=+st.dir.wkg||0; inp.att=+st.dir.att||0; inp.leave=+st.dir.leave||0; inp.hpl=+st.dir.hpl||0; inp.hcl=+st.dir.hcl||0; inp.hol=+st.dir.hol||0; inp.otbHrs=+st.dir.otb||0; inp.ndaHrs=+f.nda||0; inp.nbsHrs=+f.nbs||0; if(st.dir.dbl!=='' && st.dir.dbl!=null) inp.dblHrs=+st.dir.dbl; }
   return inp;
 }
 function linesHtml(lines){ return lines.map(function(l){ return '<div class="ln"><span>'+l[0]+'</span><span>'+Number(l[1]).toLocaleString('en-IN')+'</span></div>'; }).join(''); }
@@ -2613,6 +2642,7 @@ function fillProfile(){
   $('p_inc').value=String(profile.incMonth); $('p_pension').value=profile.pension;
   tptEdited=false; updBasicInfo();
   $('p_quarters').value=String(profile.quarters); $('p_hra').value=profile.hraPct;
+  $('p_nsbRate').value=(+profile.nsbRate>0)?profile.nsbRate:46.40; /* v1.106 / v1.71: NSB rate is a Profile setting; profiles saved before it existed show the Rs 46.40 default */
   $('p_wtype').value = isDW() ? 'DW':'PW'; /* v1.23 */
   $('hraBox').style.display = profile.quarters ? 'none':'block';
   updOpsGate();
@@ -2712,8 +2742,8 @@ Array.prototype.forEach.call($('bottomNav').querySelectorAll('button'),function(
 $('modeCal').addEventListener('click',function(){ mode='cal'; monthState().mode='cal'; persist(); renderMode(); updateLive(); });
 $('modeDir').addEventListener('click',function(){ mode='dir'; monthState().mode='dir'; persist(); renderMode(); updateLive(); });
 bindField('f_pwPct','pwPct'); bindField('f_prodPwPct','prodPwPct'); bindField('f_dtyl','dtyl'); bindField('f_otbl','otbl');
-bindField('f_frfSub','frfSub'); bindField('f_nda','nda'); /* v1.26 / merged v1.60: f_frfSub is the per-month FRF Sub field; no f_slTotal binding - the Short Leave box is removed; its hours come from the calendar marks */
-bindField('f_licence','licence'); bindField('f_gpf','gpf');
+bindField('f_frfSub','frfSub'); bindField('f_nda','nda'); bindField('f_nbs','nbs'); /* v1.26 / merged v1.60: f_frfSub is the per-month FRF Sub field; no f_slTotal binding - the Short Leave box is removed; its hours come from the calendar marks */
+bindField('f_licence','licence'); bindField('f_gpf','gpf'); bindField('f_itax','itax'); /* v1.106 / v1.71 */
 bindField('d_wkg','wkg',true); bindField('d_att','att',true); bindField('d_leave','leave',true); bindField('d_hpl','hpl',true); bindField('d_hcl','hcl',true); bindField('d_hol','hol',true); bindField('d_otb','otb',true); bindField('d_dbl','dbl',true);
 /* v1.8: Full Attendance toggle in Month Details — switching it off returns the
    month to the empty state (unless other real data exists). */
@@ -2793,6 +2823,7 @@ function readProfileForm(){
   profile.incMonth=+($('p_inc').value); profile.pension=$('p_pension').value;
   if(profile.pension==='OPS' && opsBlocked(profile.basic)) profile.pension='NPS'; /* v1.21 / merged v1.51: OPS needs Basic >= Rs 40,000 */
   profile.quarters=+($('p_quarters').value); profile.hraPct=+($('p_hra').value)||0;
+  profile.nsbRate=+($('p_nsbRate').value)||0; /* v1.106 / v1.71: 0/unset falls back to Rs 46.40 wherever the rate is used */
   profile.workerType=$('p_wtype').value==='DW'?'DW':'PW'; /* v1.23 */
   fxCommitForm(); /* v1.22 / merged v1.54: Fixed Monthly Recoveries edited in the form become the Profile's */
 }
@@ -2809,6 +2840,7 @@ function profileFormDirty(){
     d = d || ($('p_pension').value !== profile.pension);
     d = d || ((+($('p_quarters').value)||0) !== (+profile.quarters||0));
     d = d || ((+($('p_hra').value)||0) !== (+profile.hraPct||0));
+    d = d || ((+($('p_nsbRate').value)||0) !== ((+profile.nsbRate>0)?+profile.nsbRate:46.40));
     d = d || (($('p_wtype').value==='DW'?'DW':'PW') !== (profile.workerType||'PW'));
   }catch(e){}
   if(fxForm && profile.fixed){ try{ d = d || (JSON.stringify(fxForm) !== JSON.stringify(profile.fixed)); }catch(e){} }
