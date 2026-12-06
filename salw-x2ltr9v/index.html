@@ -997,8 +997,7 @@ function computeSalary(inp){
   var da = R(daPct/100*basic);
   var tptDa = R(daPct/100*tpt);
   var hra = inp.quarters ? 0 : R((+inp.hraPct||0)/100*basic);
-  var hraDa = inp.quarters ? 0 : R(daPct/100*hra);
-  var d = da + tpt + tptDa + hra + hraDa; /* allowances for OT bonus */
+  var d = da + tpt + tptDa + hra; /* allowances for OT bonus - v1.107 / v1.72 (user, 2026-12-06): HRA DA REMOVED entirely - no pay bill carries an HRA DA line and the DoE OM (2/5/2017-E.II(B)) pays DA only on Basic and TPT; HRA itself is a % of Basic whose slab steps up when DA crosses 50%. The old R(daPct x HRA) amount is no longer computed, displayed or included in any bracket. */
   /* v1.23 - Day Worker (inp.workerType==='DW'): the working-days divisor
      becomes N - Sundays - Holidays (wkg already excludes Sundays, hence
      wkg - hol); Time Wage / Leave Pay use that divisor, the DTYL minute cut
@@ -1113,7 +1112,7 @@ function computeSalary(inp){
   E.push(["DA ("+daPct+"%)", daLine]);
   E.push(["TPT", tptLine]);
   E.push(["TPT DA", tptDaLine]);
-  if (!inp.quarters){ E.push(["HRA", hra]); E.push(["HRA DA", hraDa]); }
+  if (!inp.quarters){ E.push(["HRA", hra]); } /* v1.107 / v1.72: no HRA DA earnings line (removed - see the OT-bonus bracket note above) */
   E.push(["Leave Pay", leavePay]);
   if (!dwMode) E.push(["Holiday Pay", holPay]);
   E.push(["OTP", otp]);
@@ -1849,7 +1848,7 @@ function gateSumRows(){
   /* no-data month: renderSummary produced no rows — show the standard labels with — */
   var dw=profile && profile.workerType==='DW';
   var list=[{ic:'💰', bg:'#e8f5e9', lab:'Time Wage + DA'}];
-  if(profile && !profile.quarters) list.push({ic:'🏠', bg:'#ede7f6', lab:'HRA (incl. DA)'});
+  if(profile && !profile.quarters) list.push({ic:'🏠', bg:'#ede7f6', lab:'HRA'}); /* v1.107 / v1.72: label drops "(incl. DA)" with the HRA DA removal */
   if(profile && (+profile.tpt||0)>0) list.push({ic:'🚌', bg:'#e0f7fa', lab:'Transport (TPT + DA)'});
   list.push(dw?{ic:'🛠️', bg:'#fff3e0', lab:'Incentive Bonus'}:{ic:'🏭', bg:'#fff3e0', lab:'PW Profit'});
   list.push({ic:'🕐', bg:'#e3f2fd', lab:'OT (OTP + DBL OT)'});
@@ -2104,10 +2103,10 @@ function renderSummary(){
     {ic:'🏦', bg:'#ede7f6', lab:'Pension — Govt Share', v: sumBy(E,[function(x){return x.indexOf('Govt Share')>=0;}])}
   ];
   /* v1.40: HRA row (only when HRA > 0, i.e. user not in quarters) + TPT row, right after Time Wage + DA */
-  var hraSum75 = sumBy(E,[function(x){return x==='HRA'||x==='HRA DA';}]);
+  var hraSum75 = sumBy(E,[function(x){return x==='HRA';}]); /* v1.107 / v1.72: HRA only - the HRA DA earnings line no longer exists */
   var tptSum75 = sumBy(E,[function(x){return x==='TPT'||x==='TPT DA';}]);
   var ins75 = [];
-  if(hraSum75>0) ins75.push({ic:'🏠', bg:'#ede7f6', lab:'HRA (incl. DA)', v: hraSum75});
+  if(hraSum75>0) ins75.push({ic:'🏠', bg:'#ede7f6', lab:'HRA', v: hraSum75}); /* v1.107 / v1.72: label drops "(incl. DA)" with the HRA DA removal */
   if(tptSum75>0) ins75.push({ic:'🚌', bg:'#e0f7fa', lab:'Transport (TPT + DA)', v: tptSum75});
   if(ins75.length) rows.splice.apply(rows,[1,0].concat(ins75));
   var pwIdx75 = 2 + ins75.length;
