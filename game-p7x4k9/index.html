@@ -116,34 +116,34 @@ input.name{width:100%;padding:14px;border-radius:16px;border:3px solid #e8dcc8;f
  </div>
  <div class="row" style="margin-top:8px">
   <button class="icon" onclick="openProgress()">📊</button>
-  <span class="pill">മലയാളം</span>
+  <span class="pill" id="langPill" style="pointer-events:auto;cursor:pointer" onclick="toggleLang()">മലയാളം</span>
   <button class="icon" onclick="toast('🔊 Sound on')">🔊</button>
   <button class="icon" onclick="openSettings()">⚙️</button>
   <button class="icon" onclick="openMap()">🗺️</button>
   <button class="icon" id="eveBtn" onclick="toggleEvening()">🌙</button>
  </div>
 </div>
-<div id="hintBar" style="display:none">ഇടത് വശത്ത് വലിച്ചാൽ നടക്കാം · വലത് വശത്ത് വലിച്ചാൽ camera തിരിയും</div>
+<div id="hintBar" style="display:none"></div>
 <div id="secret" style="display:none"></div>
 <div id="questBar" style="display:none;position:fixed;top:266px;left:50%;transform:translateX(-50%);z-index:5;background:#3d2c1ecc;color:#ffd166;border-radius:999px;padding:7px 16px;font-weight:900;font-size:14px;max-width:94vw;text-align:center;cursor:pointer" onclick="openQuests()"></div>
 <div id="joy" style="display:none"><div id="stick"></div></div>
-<button id="jumpBtn" style="display:none;position:fixed;right:34px;bottom:118px;z-index:6;width:66px;height:66px;border-radius:50%;border:0;background:#ff7b2e;color:#fff;font-size:28px;box-shadow:0 4px 0 #d95d14;cursor:pointer">⬆</button>
+<div id="joyR" style="display:none;position:fixed;right:26px;bottom:150px;width:124px;height:124px;border-radius:50%;z-index:6;background:#00000014;border:3px solid #ffffff;touch-action:none"><div id="stickR" style="position:absolute;left:34px;top:34px;width:56px;height:56px;border-radius:50%;background:#ffffffd9;box-shadow:0 4px 10px #0005"></div></div>
+<button id="jumpBtn" style="display:none;position:fixed;right:44px;bottom:292px;z-index:6;width:66px;height:66px;border-radius:50%;border:0;background:#ff7b2e;color:#fff;font-size:28px;box-shadow:0 4px 0 #d95d14;cursor:pointer">⬆</button>
 <div class="cam" id="camBtns" style="display:none"><button id="camL">↺</button><button id="camR">↻</button></div>
 <div class="card" id="promptCard"></div>
 <div id="toast"></div>
 <div id="wallNotice" style="display:none;position:fixed;left:50%;top:34%;transform:translateX(-50%);z-index:9;
  background:#fff8ec;border:3px solid #e63946;border-radius:20px;padding:16px 20px;text-align:center;
  font-weight:900;font-size:18px;line-height:1.45;max-width:90vw;box-shadow:0 10px 26px #0006">
- 🔒 ഈ ഭാഗം പഠിച്ചതിനുശേഷം മാത്രമേ അകത്തേക്ക് കയറൂ!<br>
- <span style="font-size:15px;color:#8a6d4b">വാതിലിലൂടെ മാത്രം പ്രവേശനം — ചോദ്യങ്ങൾ പാസായാൽ മുറി തുറക്കും 🚪</span></div>
+<span id="wallNoticeText"></span></div>
 
 <div class="overlay" id="menu" style="display:none"><div class="menuCard">
  <div class="emo">🏡✨</div>
  <h1>നമ്മുടെ അത്ഭുത<br>ലോകം</h1>
  <p class="tag">കളിക്കൂ, ചുറ്റി നടക്കൂ,<br>KV Class 4 പാഠങ്ങൾ പഠിക്കൂ!</p>
  <h3>Choose your medium</h3>
- <div class="medium"><button class="sel" onclick="pickMedium(this)">മലയാളം</button>
- <button onclick="pickMedium(this)">English</button></div>
+ <div class="medium"><button id="medMl" class="sel" onclick="pickMedium(this,'ml')">മലയാളം</button>
+ <button id="medEn" onclick="pickMedium(this,'en')">English</button></div>
  <button class="play" onclick="startGame()">▶️ Let's play!</button>
  <button class="menuBtn wide" onclick="openQuizOnly()">📝 Quiz only mode</button>
  <button class="menuBtn" onclick="showHow()">❓ How to play</button>
@@ -214,7 +214,8 @@ const ROOMS=[
 ];
 let save=JSON.parse(localStorage.getItem('oww_save')||'{"coins":0,"open":[],"name":"","streak":0,"lastDay":""}');
 save.stats=save.stats||{answered:0,first:0};save.owned=save.owned||[];save.giftDay=save.giftDay||'';
-save.xp=save.xp||0;save.font=save.font||'m';save.quest=save.quest||0;
+save.xp=save.xp||0;save.font=save.font||'m';save.lang=save.lang||'ml';
+const T=(ml,en)=>save.lang==='en'?en:ml;save.quest=save.quest||0;
 save.counters=save.counters||{coins:0,butterfly:0,trees:0};save.key=save.key||false;save.treasure=save.treasure||false;
 function persist(){localStorage.setItem('oww_save',JSON.stringify(save));refreshHud();}
 function addXp(n){const before=Math.floor(save.xp/100)+1;save.xp+=n;
@@ -574,10 +575,10 @@ function roofHtml(i){const rr=ROOF_ROOMS[i];
 function openTreasure(){save.treasure=true;save.coins+=150;persist();addXp(50);
  hidePrompt();beep(1760);toast('🧰 നിധി കിട്ടി! +150 coins 🎉');}
 function placeHtml(icon,name,need){return save.open.length>=need
- ?`<div class="emo">${icon}🎉</div><p><b>${name}</b> is open! Explore and collect coins!</p>
+ ?`<div class="emo">${icon}🎉</div><p>${T(`<b>${name}</b> തുറന്നിരിക്കുന്നു! ചുറ്റി നടന്ന് coins collect ചെയ്യൂ!`,`<b>${name}</b> is open! Explore and collect coins!`)}</p>
    <button class="btn plain" onclick="hidePrompt()">OK</button>`
- :`<div class="emo">${icon}🔒</div><p>🔒 <b>${name}</b> is still locked. To open it, open ${need-save.open.length} more room(s) inside the house: walk up to a room's door and answer the questions!</p>
-   <button class="btn plain" onclick="hidePrompt()">Not now</button>`;}
+ :`<div class="emo">${icon}🔒</div><p>${T(`🔒 <b>${name}</b> പൂട്ടിയിരിക്കുന്നു. തുറക്കാൻ വീട്ടിനുള്ളിലെ ${need-save.open.length} മുറി കൂടി തുറക്കൂ: വാതിലിനടുത്ത് പോയി ചോദ്യങ്ങൾക്ക് ഉത്തരം പറയൂ!`,`🔒 <b>${name}</b> is still locked. To open it, open ${need-save.open.length} more room(s) inside the house: walk up to a room door and answer the questions!`)}</p>
+   <button class="btn plain" onclick="hidePrompt()">${T('ഇപ്പോൾ വേണ്ട','Not now')}</button>`;}
 function openGift(){save.giftDay=new Date().toDateString();save.coins+=25;persist();
  gift.visible=false;hidePrompt();beep(1040);toast('🎁 +25 coins!');}
 function takeSapling(){carrying=true;hidePrompt();toast('🌱 Sapling എടുത്തു — brown hole-ൽ നടൂ!');}
@@ -614,7 +615,7 @@ function gameTick(p){
  window._objNear=false;
  for(const o of interactables){
   if(Math.hypot(p.x-o.x,p.z-o.z)<o.r&&(!o.y||p.y>o.y)){window._objNear=true;
-   if(near!=='obj:'+o.id){near='obj:'+o.id;showPrompt(o.html());}
+   if(near!=='obj:'+o.id&&!isDismissed('obj:'+o.id)){near='obj:'+o.id;showPrompt(o.html());}
    break;}}
  if(!window._objNear&&near&&String(near).startsWith('obj:'))hidePrompt();
  /* terrace height */
@@ -695,7 +696,7 @@ const QUESTS=[
  ['🎡 Open 3 rooms — Maths Park!',()=>save.open.length>=3,100],
  ['🏆 Open all 6 rooms!',()=>save.open.length>=6,200]];
 function questText(){return save.quest>=QUESTS.length
- ?'🏆 All quests complete — Adventure Champion!'
+ ?T('🏆 എല്ലാ quest-ഉം തീർന്നു — Adventure Champion!','🏆 All quests complete — Adventure Champion!')
  :'🗺️ Quest '+(save.quest+1)+'/'+QUESTS.length+': '+QUESTS[save.quest][0];}
 function refreshQuest(){const q=document.getElementById('questBar');
  if(q)q.textContent=questText();}
@@ -776,12 +777,16 @@ wallSign.visible=false;scene.add(wallSign);
 let wallNoticeT=0;
 function showWallNotice(x,z){
  const now=Date.now();if(now-wallNoticeT<2600)return;wallNoticeT=now;
- const n=document.getElementById('wallNotice');n.style.display='block';
+ const n=document.getElementById('wallNotice');
+ document.getElementById('wallNoticeText').innerHTML=T(
+  '🔒 ഈ ഭാഗം പഠിച്ചതിനുശേഷം മാത്രമേ അകത്തേക്ക് കയറൂ!<br><span style="font-size:15px;color:#8a6d4b">വാതിലിലൂടെ മാത്രം പ്രവേശനം — ചോദ്യങ്ങൾ പാസായാൽ മുറി തുറക്കും 🚪</span>',
+  '🔒 You can enter only after learning this part!<br><span style="font-size:15px;color:#8a6d4b">Entry through the door only — pass the questions to open the room 🚪</span>');
+ n.style.display='block';
  wallSign.position.set(x,2.4,z);wallSign.lookAt(avatar.position.x,2.4,avatar.position.z);
  wallSign.visible=true;beep(180);
  setTimeout(()=>{n.style.display='none';wallSign.visible=false;},2600);}
 /* ---------- controls ---------- */
-let yaw=Math.PI,move={x:0,y:0},walkT=0,near=null,playing=false,target=null;
+let yaw=Math.PI,move={x:0,y:0},walkT=0,near=null,playing=false,target=null,camH=11,camMove={x:0,y:0};
 const joy=document.getElementById('joy'),stick=document.getElementById('stick');let joyId=null;
 function joyMove(e){const r=joy.getBoundingClientRect();let dx=e.clientX-(r.left+67),dy=e.clientY-(r.top+67);
  const d=Math.hypot(dx,dy),max=45;if(d>max){dx*=max/d;dy*=max/d;}
@@ -792,6 +797,18 @@ const joyEnd=()=>{joyId=null;move={x:0,y:0};stick.style.left='37px';stick.style.
 joy.addEventListener('pointerup',joyEnd);joy.addEventListener('pointercancel',joyEnd);
 const keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const joyR=document.getElementById('joyR'),stickR=document.getElementById('stickR');let joyRId=null;
+function joyRMove(e){const r=joyR.getBoundingClientRect();
+ let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+ const d=Math.hypot(dx,dy),max=r.width/2-14;
+ if(d>max){dx*=max/d;dy*=max/d;}
+ stickR.style.left=((r.width-56)/2+dx)+'px';stickR.style.top=((r.height-56)/2+dy)+'px';
+ camMove.x=dx/max;camMove.y=dy/max;}
+joyR.addEventListener('pointerdown',e=>{joyRId=e.pointerId;joyR.setPointerCapture(joyRId);joyRMove(e);});
+joyR.addEventListener('pointermove',e=>{if(e.pointerId===joyRId)joyRMove(e);});
+const joyREnd=()=>{joyRId=null;camMove={x:0,y:0};
+ stickR.style.left='34px';stickR.style.top='34px';};
+joyR.addEventListener('pointerup',joyREnd);joyR.addEventListener('pointercancel',joyREnd);
 let camDir=0;const hold=(id,v)=>{const el=document.getElementById(id);
  el.addEventListener('pointerdown',()=>camDir=v);el.addEventListener('pointerup',()=>camDir=0);
  el.addEventListener('pointerleave',()=>camDir=0);};
@@ -813,23 +830,27 @@ let toastT;function toast(msg){const t=document.getElementById('toast');t.textCo
  t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',2400);}
 const promptCard=document.getElementById('promptCard');
 function showPrompt(html){promptCard.innerHTML=html;promptCard.style.display='block';}
-function hidePrompt(){promptCard.style.display='none';near=null;}
+const dismissed={};
+function hidePrompt(){if(near)dismissed[near]=Date.now()+7000;
+ promptCard.style.display='none';near=null;}
+function isDismissed(id){return dismissed[id]&&dismissed[id]>Date.now();}
 
 function animate(){requestAnimationFrame(animate);
  wheel.rotation.z+=.004;kite.position.y=13+Math.sin(Date.now()*.001)*.7;
  if(playing&&document.getElementById('dialog').style.display==='none'){
-  yaw+=camDir*.025;
+  yaw+=camDir*.025; yaw-=camMove.x*.045;
+  camH=Math.max(6,Math.min(17,camH+camMove.y*.12));
   let ix=move.x,iy=move.y;
   if(keys['a']||keys['arrowleft'])ix-=1;if(keys['d']||keys['arrowright'])ix+=1;
   if(keys['w']||keys['arrowup'])iy-=1;if(keys['s']||keys['arrowdown'])iy+=1;
   if(target&&Math.hypot(ix,iy)<.12){
    const dx=target.x-avatar.position.x,dz=target.z-avatar.position.z,d=Math.hypot(dx,dz);
    if(d<.5)target=null;else{const sin=Math.sin(yaw),cos=Math.cos(yaw);
-    ix=(dx/d)*cos-(dz/d)*sin;iy=-(dx/d)*sin-(dz/d)*cos;}}
+    ix=-(dx/d)*cos+(dz/d)*sin;iy=-((dx/d)*sin+(dz/d)*cos);}}
   const len=Math.hypot(ix,iy);
   if(len>.12){ix/=Math.max(1,len);iy/=Math.max(1,len);
    const sin=Math.sin(yaw),cos=Math.cos(yaw),sp=.13;
-   const wx=(ix*cos-iy*sin)*sp,wz=(-ix*sin-iy*cos)*sp;
+   const wx=(-ix*cos-iy*sin)*sp,wz=(ix*sin-iy*cos)*sp;
    let nx=avatar.position.x+wx,nz=avatar.position.z+wz;
    nx=Math.max(-48,Math.min(45,nx));nz=Math.max(-34,Math.min(55,nz));
    if(save.open.length<3&&nx>27.4&&nx<28.6&&nz>12&&nz<32)nx=27.4;
@@ -852,22 +873,23 @@ function animate(){requestAnimationFrame(animate);
   const p=avatar.position;let found=null,best=3.6;
   for(const r of doors){const d=p.y<5?Math.hypot(p.x-r.x,p.z-r.z):99;if(d<best){best=d;found=r;}}
   const dTerr=Math.hypot(p.x-22.5,p.z-11);
-  if(found&&!window._objNear&&near!==found.id){near=found.id;const open=save.open.includes(found.id);
+  if(found&&!window._objNear&&near!==found.id&&!isDismissed(found.id)){near=found.id;const open=save.open.includes(found.id);
    showPrompt(`<div class="emo">${found.icon} ${open?'✅':'🔒'}</div>
-    <p>${open?`<b>${found.name}</b> is open! Play again for more coins?`
-     :`🔒 <b>${found.name}</b> is locked. Answer 5 questions and get at least 4 correct on the first try to open it.<br>Opening it also opens: ${found.place}`}</p>
-    <button class="btn orange" onclick="openRoom('${found.id}')">▶️ Start questions</button>
-    <button class="btn plain" onclick="hidePrompt()">Not now</button>`);}
-  else if(!found&&!window._objNear&&dTerr<4&&save.open.length<1&&near!=='terrace'){near='terrace';
+    <p>${open?T(`<b>${found.name}</b> തുറന്നിരിക്കുന്നു! വീണ്ടും കളിക്കാമോ?`,`<b>${found.name}</b> is open! Play again for more coins?`)
+     :T(`🔒 <b>${found.name}</b> പൂട്ടിയിരിക്കുന്നു. ഒരു പാഠത്തിലെ 5 ചോദ്യങ്ങളിൽ 4 എണ്ണം ആദ്യ ശ്രമത്തിൽ ശരിയായാൽ തുറക്കും.<br>തുറന്നാൽ ഈ സ്ഥലവും തുറക്കും: ${found.place}`,
+         `🔒 <b>${found.name}</b> is locked. Answer 5 questions and get at least 4 correct on the first try to open it.<br>Opening it also opens: ${found.place}`)}</p>
+    <button class="btn orange" onclick="openRoom('${found.id}')">${T('▶️ ചോദ്യങ്ങൾ തുടങ്ങൂ','▶️ Start questions')}</button>
+    <button class="btn plain" onclick="hidePrompt()">${T('ഇപ്പോൾ വേണ്ട','Not now')}</button>`);}
+  else if(!found&&!window._objNear&&dTerr<4&&save.open.length<1&&near!=='terrace'&&!isDismissed('terrace')){near='terrace';
    const open=save.open.length>=1;
    showPrompt(`<div class="emo">☀️ ${open?'🎉':'🔒'}</div>
-    <p>${open?'☀️ <b>Terrace</b> is open! Kite, telescope and pool are waiting upstairs!'
-     :'🔒 <b>Terrace</b> is still locked. To open it, open 1 more room inside the house: walk up to a room\'s door and answer the questions!'}</p>
-    <button class="btn plain" onclick="hidePrompt()">Not now</button>`);}
+    <p>${open?T('☀️ <b>Terrace</b> തുറന്നിരിക്കുന്നു! പട്ടവും telescope-ഉം pool-ഉം മുകളിൽ കാത്തിരിക്കുന്നു!','☀️ <b>Terrace</b> is open! Kite, telescope and pool are waiting upstairs!')
+     :T('🔒 <b>Terrace</b> പൂട്ടിയിരിക്കുന്നു. തുറക്കാൻ വീട്ടിനുള്ളിലെ ഒരു മുറി കൂടി തുറക്കൂ: വാതിലിനടുത്ത് പോയി ചോദ്യങ്ങൾക്ക് ഉത്തരം പറയൂ!','🔒 <b>Terrace</b> is still locked. To open it, open 1 more room inside the house: walk up to a room door and answer the questions!')}</p>
+    <button class="btn plain" onclick="hidePrompt()">${T('ഇപ്പോൾ വേണ്ട','Not now')}</button>`);}
   else if(!found&&!window._objNear&&dTerr>=4&&near&&!String(near).startsWith('obj:'))hidePrompt();
  }
  const p=avatar.position;
- camera.position.set(p.x-Math.sin(yaw)*13.5,11+avatar.position.y,p.z-Math.cos(yaw)*13.5);
+ camera.position.set(p.x-Math.sin(yaw)*13.5,camH+avatar.position.y,p.z-Math.cos(yaw)*13.5);
  camera.lookAt(p.x,1.8+avatar.position.y,p.z);
  renderer.render(scene,camera);
 }
@@ -876,19 +898,33 @@ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;
  camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 
 /* ---------- menu / dialogs / quiz ---------- */
-function pickMedium(btn){document.querySelectorAll('.medium button').forEach(b=>b.classList.remove('sel'));
- btn.classList.add('sel');}
+function pickMedium(btn,lang){save.lang=lang;persist();applyLang();}
+function toggleLang(){save.lang=save.lang==='en'?'ml':'en';persist();applyLang();
+ const sec=ROOMS.find(r=>r.id===SECRET_ID);
+ document.getElementById('secret').textContent=T('✨ ഇന്നത്തെ secret room: ','✨ Today\'s secret room: ')+sec.icon+' '+sec.name+T(' — ഇരട്ടി coins!',' — double coins!');
+ document.getElementById('hintBar').textContent=T('ഇടത് joystick നടക്കാൻ · വലത് joystick camera തിരിക്കാൻ','Left joystick to walk · Right joystick to turn the camera');
+ refreshQuest();}
+function applyLang(){const en=save.lang==='en';
+ document.querySelectorAll('.medium button').forEach(b=>b.classList.remove('sel'));
+ const mb=document.getElementById(en?'medEn':'medMl');if(mb)mb.classList.add('sel');
+ const lp=document.getElementById('langPill');if(lp)lp.textContent=en?'English':'മലയാളം';
+ const tag=document.querySelector('.menuCard .tag');
+ if(tag)tag.innerHTML=en?'Play, walk around,<br>and learn Class 4 lessons!':'കളിക്കൂ, ചുറ്റി നടക്കൂ,<br>KV Class 4 പാഠങ്ങൾ പഠിക്കൂ!';
+ const h1=document.querySelector('.menuCard h1');
+ if(h1)h1.innerHTML=en?'Our Wondrous<br>World':'നമ്മുടെ അത്ഭുത<br>ലോകം';}
 function showHow(){document.getElementById('menu').style.display='none';
  document.getElementById('howto').style.display='block';}
 function hideHow(){document.getElementById('howto').style.display='none';startGame();}
 const dialog=document.getElementById('dialog'),panel=document.getElementById('panel');
 function startGame(){document.getElementById('menu').style.display='none';
  document.getElementById('howto').style.display='none';
- for(const id of['hud','hintBar','secret','questBar','joy','camBtns','jumpBtn'])
+ for(const id of['hud','hintBar','secret','questBar','joy','joyR','camBtns','jumpBtn'])
   document.getElementById(id).style.display=id==='hud'?'block':(id==='camBtns'?'flex':'block');
  playing=true;refreshHud();
  const sec=ROOMS.find(r=>r.id===SECRET_ID);
- document.getElementById('secret').textContent='✨ ഇന്നത്തെ secret room: '+sec.icon+' '+sec.name+' — ഇരട്ടി coins!';
+ document.getElementById('secret').textContent=T('✨ ഇന്നത്തെ secret room: ','✨ Today\'s secret room: ')+sec.icon+' '+sec.name+T(' — ഇരട്ടി coins!',' — double coins!');
+ document.getElementById('hintBar').textContent=T('ഇടത് joystick നടക്കാൻ · വലത് joystick camera തിരിക്കാൻ','Left joystick to walk · Right joystick to turn the camera');
+ applyLang();
  setTimeout(()=>document.getElementById('hintBar').style.display='none',6000);
  if(!save.name){dialog.style.display='block';
   panel.innerHTML=`<div style="font-size:52px;text-align:center">👋</div>
@@ -1225,7 +1261,7 @@ setInterval(()=>{if(pet&&playing){const p=avatar.position;
  pet.position.y=p.y+Math.abs(Math.sin(Date.now()*.012))*.18;
  pet.rotation.y=avatar.rotation.y-Math.PI/2;}},50);
 
-refreshHud();document.body.className='font-'+(save.font||'m');
+refreshHud();document.body.className='font-'+(save.font||'m');applyLang();
 setTimeout(()=>{document.getElementById('loadBar').style.width='100%';},60);
 setTimeout(()=>{const l=document.getElementById('loading');l.style.opacity='0';
  setTimeout(()=>{l.style.display='none';if(!location.hash)document.getElementById('menu').style.display='block';},520);},1150);
