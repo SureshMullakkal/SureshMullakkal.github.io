@@ -121,6 +121,7 @@ input.name{width:100%;padding:14px;border-radius:16px;border:3px solid #e8dcc8;f
   <button class="icon" onclick="openSettings()">⚙️</button>
   <button class="icon" onclick="openMap()">🗺️</button>
   <button class="icon" id="eveBtn" onclick="toggleEvening()">🌙</button>
+  <button class="icon" onclick="goHome()">🏠</button>
  </div>
 </div>
 <div id="hintBar" style="display:none"></div>
@@ -909,6 +910,11 @@ addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;
 
 /* ---------- menu / dialogs / quiz ---------- */
 function pickMedium(btn,lang){save.lang=lang;persist();applyLang();}
+function goHome(){playing=false;hidePrompt();
+ dialog.style.display='none';
+ for(const id of['hud','hintBar','secret','questBar','joy','joyR','camBtns','jumpBtn'])
+  document.getElementById(id).style.display='none';
+ document.getElementById('menu').style.display='block';refreshHud();}
 function toggleLang(){save.lang=save.lang==='en'?'ml':'en';persist();applyLang();
  const sec=ROOMS.find(r=>r.id===SECRET_ID);
  document.getElementById('secret').textContent=T('✨ ഇന്നത്തെ secret room: ','✨ Today\'s secret room: ')+sec.icon+' '+sec.name+T(' — ഇരട്ടി coins!',' — double coins!');
